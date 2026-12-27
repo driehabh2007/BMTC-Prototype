@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Prototype that recommends direct or one-transfer BMTC bus journeys after a simulated breakdown.">
+  <title>BMTC Bus Disruption Recovery</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="styles.css?v=map-performance-1">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  <script src="app.js?v=map-performance-1" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div><p class="eyebrow">BMTC SERVICE RECOVERY · PROTOTYPE</p><h1>Bus disruption recovery</h1></div>
+    <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">Open campus simulator ↗</a>
+  </header>
+  <main>
+    <section class="toolbar" aria-label="Map controls">
+      <label for="area">Map area
+        <select id="area">
+          <option value="majestic">Majestic</option>
+          <option value="yelahanka">Yelahanka</option>
+          <option value="hebbal">Hebbal</option>
+          <option value="peenya">Peenya</option>
+          <option value="indiranagar">Indiranagar</option>
+          <option value="koramangala">Koramangala</option>
+          <option value="whitefield">Whitefield</option>
+          <option value="marathahalli">Marathahalli</option>
+          <option value="krpuram">KR Puram</option>
+          <option value="electroniccity">Electronic City</option>
+          <option value="banashankari">Banashankari</option>
+          <option value="kengeri">Kengeri</option>
+          <option value="yeshwanthpur">Yeshwanthpur</option>
+        </select>
+      </label>
+      <button id="refresh" type="button">Refresh buses</button>
+      <span id="location-state" class="location-state" role="status">Showing Majestic while location is checked…</span>
+      <span id="feed-state" class="feed-state" role="status">Connecting to the BMTC position feed…</span>
+    </section>
+    <section class="summary" aria-label="Feed status">
+      <div><span>Vehicles in feed</span><strong id="vehicle-count">—</strong></div>
+      <div><span>Buses shown in map view</span><strong id="near-count">—</strong></div>
+      <div><span>Newest position</span><strong id="freshness">—</strong></div>
+      <div><span>Refresh interval</span><strong>30 sec</strong></div>
+    </section>
+    <section class="map-layout">
+      <div class="map-panel">
+        <div id="map" role="application" aria-label="OpenStreetMap with live BMTC buses and bus-stop markers"></div>
+        <div class="simulation-controls" style="position:absolute;z-index:850;left:12px;bottom:48px;display:grid;gap:5px;width:min(240px,calc(100% - 24px));padding:9px;border:1px solid #304451;border-radius:9px;background:#0d1922ed;color:#f3f8f7;box-shadow:0 1px 7px #06121a;font-size:.76rem"><strong>Road-closure simulation</strong><span id="simulation-help">Click “Block a road”, then choose two points. Blue buses are simulated.</span><button id="block-road-mode" type="button">Block a road</button><button id="clear-road-block" type="button" disabled>Clear road block</button></div>
+        <div class="map-layer-control"><label><input id="show-stops" type="checkbox" checked> <i class="stop-key" aria-hidden="true"></i> BMTC bus stops</label><label><input id="show-live-buses" type="checkbox" checked> Live BMTC buses</label><span id="stop-layer-count">Loading stop locations…</span></div>
+        <div id="journey-legend" class="journey-legend" hidden aria-label="Selected journey map legend"></div>
+      </div>
+      <aside class="panel bus-details" aria-labelledby="bus-details-title">
+        <h2 id="bus-details-title">BMTC routes</h2>
+        <label for="route-search">Search public route number</label>
+        <input id="route-search" class="wide-input" type="search" placeholder="e.g. 600-F, K-2, 500-A" autocomplete="off">
+        <p id="route-search-help" class="muted">Search a BMTC route number to show buses currently matched to it.</p>
+        <div id="route-results" class="route-results"></div>
+        <div id="route-details" class="route-details"><p class="empty-detail">Choose a route to highlight its live buses on the map.</p></div>
+        <hr>
+        <h3>Find a vehicle</h3>
+        <label for="bus-search">Registration number</label>
+        <div class="search-row"><input id="bus-search" type="search" list="bus-options" placeholder="e.g. KA57F2046" autocomplete="off"><datalist id="bus-options"></datalist><button id="find-bus" type="button">Find</button></div>
+        <p id="search-help" class="muted">Search by registration to focus on one physical bus.</p>
+        <details class="incident-menu">
+          <summary>Simulate an incident</summary>
+          <div class="incident-controls">
+            <p id="incident-help" class="muted">Select a bus by route or registration, then simulate its breakdown.</p>
+            <button id="simulate-breakdown" type="button" disabled>Break down selected bus</button>
+            <button id="clear-breakdown" type="button" hidden>End breakdown simulation</button>
+          </div>
+        </details>
+        <div id="selected-details" class="selected-details"><p class="empty-detail">Select a bus to see its current feed details.</p></div>
+        <section class="recovery-panel" aria-labelledby="recovery-title">
+          <h3 id="recovery-title">Find another bus to your destination</h3>
+          <p class="muted">After simulating a breakdown, choose your destination stop to compare nearby boarding stops.</p>
+          <label for="destination-stop">Destination bus stop</label>
+          <input id="destination-stop" class="wide-input" type="search" list="destination-options" placeholder="Search by stop name" autocomplete="off">
+          <datalist id="destination-options"></datalist>
+        <p id="destination-help" class="muted">The C engine searches the OSM pedestrian graph and BMTC trip schedules, then compares bus options with walking all the way.</p>
+          <button id="find-recovery" type="button" disabled>Find bus options</button>
+          <div id="recovery-results" class="recovery-results" aria-live="polite"><p class="empty-detail">Select a bus and simulate its breakdown to start a recovery search.</p></div>
+        </section>
+      </aside>
+    </section>
+    <section class="below">
+      <article class="panel">
+        <h2>Bus positions nearby</h2>
+        <p class="muted">Choose a marker or a row to inspect a bus. Pan the map to explore another area.</p>
+        <div class="table-wrap"><table><thead><tr><th>Bus</th><th>Route</th><th>Last update</th><th>Next stop</th></tr></thead><tbody id="bus-rows"><tr><td colspan="4">Waiting for feed…</td></tr></tbody></table></div>
+      </article>
+      <article class="panel notice">
+        <h2>Prototype status</h2>
+        <p>Simulate a breakdown, enter a destination stop, then compare walking, direct buses, and one-transfer BMTC trips by estimated arrival time. Walking remains an option and is marked fastest when it beats the bus.</p>
+        <p>The C engine has two layers: a directed OpenStreetMap street graph for pedestrian access and walk-only routes, plus a timetable connection scan for bus trips. The street layer uses Dijkstra with a Fibonacci heap. The browser supplies the live feed and interface, while C calculates the route choices.</p>
+        <p class="muted">Blue SIM buses use C-routed paths and respond to the map road-block simulation. They are separate from BMTC live feed vehicles.</p>
+        <p id="feed-detail" class="muted">Feed details will appear after the first update.</p>
+      </article>
+    </section>
+  </main>
+  <footer>Bengaluru-wide street graph © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors (ODbL)</a> · Live positions: <a href="https://github.com/reclaimchennai/India_GTFS" target="_blank" rel="noreferrer">Bengaluru GTFS Realtime mirror</a> · Stop names: <a href="https://github.com/Vonter/bmtc-gtfs/tree/main/csv" target="_blank" rel="noreferrer">BMTC GTFS stops (ODbL)</a></footer>
+</body>
+</html>
