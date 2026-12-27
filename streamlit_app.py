@@ -1,19 +1,22 @@
+import threading
+import functools
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
-from pathlib import Path
 
 st.set_page_config(layout="wide", page_title="BMTC Prototype")
-
-# Remove default Streamlit padding
 st.markdown("<style>.block-container{padding:0rem;max-width:100%;}</style>", unsafe_allow_html=True)
 
-# Read your HTML, CSS, and JS files
-html = Path("index.html").read_text(encoding="utf-8")
-css = Path("styles.css").read_text(encoding="utf-8")
-js = Path("app.js").read_text(encoding="utf-8")
+@st.cache_resource
+def start_static_server():
+    root = str(Path(__file__).parent.resolve())
+    handler = functools.partial(SimpleHTTPRequestHandler, directory=root)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return port
 
-# Inline CSS and JS so they load cleanly inside Streamlit
-html = html.replace('<link rel="stylesheet" href="styles.css">', f"<style>{css}</style>")
-html = html.replace('<script src="app.js"></script>', f"<script>{js}</script>")
-
-components.html(html, height=900, scrolling=True)
+port = start_static_server()
+components.iframe(f"http://127.0.0.1:{port}/index.html", height=950, scrolling=True)
